@@ -1,12 +1,46 @@
-import { Controller, Get } from '@nestjs/common';
+import {
+   Body,
+   Controller,
+   Get,
+   HttpCode,
+   Post,
+   UploadedFile,
+   UseInterceptors,
+} from '@nestjs/common';
 import { AppService } from './app.service';
+import { MimeType } from './common/enums/mime-type.enum';
+import { FileUploadInterceptor } from './common/interceptors/file-upload.interceptor';
+import { SaveTextDto } from './common/dto/save-text.dto';
+import type { MulterFile } from './common/types/multer-file.type';
 
 @Controller()
 export class AppController {
    constructor(private readonly appService: AppService) {}
 
    @Get()
-   getHello(): string {
-      return this.appService.getHello();
+   health(): string {
+      return 'OK';
+   }
+
+   @Post('save-text')
+   @HttpCode(200)
+   addText(@Body() payload: SaveTextDto) {
+      return this.appService.saveText(payload);
+   }
+
+   @Post('upload')
+   @HttpCode(200)
+   @UseInterceptors(
+      FileUploadInterceptor(
+         [MimeType.PDF, MimeType.PLAIN_TEXT, MimeType.CSV, MimeType.JSON],
+         10 * 1024 * 1024,
+      ),
+   )
+   uploadFiles(@UploadedFile() file: MulterFile) {
+      return {
+         originalName: file.originalname,
+         mimeType: file.mimetype,
+         size: file.size,
+      };
    }
 }

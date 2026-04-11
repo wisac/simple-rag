@@ -4,7 +4,8 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import appConfig from './config';
 import { DatabaseModule } from './database/database.module';
-import { RagModule } from './rag/rag.module';
+import { RagModule } from './services/rag.module';
+import { AiModule } from './services/ai/ai.module';
 
 @Module({
    imports: [
@@ -14,6 +15,7 @@ import { RagModule } from './rag/rag.module';
          envFilePath: ['.env.local', '.env'],
       }),
       DatabaseModule,
+      AiModule,
       RagModule,
    ],
    controllers: [AppController],
