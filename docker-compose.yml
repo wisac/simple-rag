@@ -1,0 +1,15 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.2-pg18-trixie
+    container_name: ai_postgres
+    environment:
+      POSTGRES_USER: isaac
+      POSTGRES_PASSWORD: isaac
+      POSTGRES_DB: simple_rag
+    ports:
+      - "5435:5432"
+    volumes:
+      - ai_postgres:/var/lib/postgresql
+
+volumes:
+  ai_postgres:
