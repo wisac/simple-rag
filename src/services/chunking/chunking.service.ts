@@ -2,8 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 
 @Injectable()
 export class ChunkingService {
-   private static readonly DEFAULT_CHUNK_SIZE = 700;
-   private static readonly DEFAULT_OVERLAP = 120;
+   private static readonly DEFAULT_CHUNK_SIZE = 200;
+   private static readonly DEFAULT_OVERLAP = 80;
 
    chunkText(
       text: string,

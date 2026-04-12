@@ -44,9 +44,9 @@ export class RetrievalService {
       const [queryEmbedding] = await this.embeddingService.embedText([
          normalizedQuery,
       ]);
-      const relevantChunks = await this.hybridSearch(
+      const relevantChunks = await this.euclideanSearch(
          queryEmbedding.vector,
-         normalizedQuery,
+         // normalizedQuery,
          limit,
       );
 

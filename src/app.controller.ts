@@ -12,6 +12,7 @@ import { MimeType } from './common/enums/mime-type.enum';
 import { FileUploadInterceptor } from './common/interceptors/file-upload.interceptor';
 import { SaveTextDto } from './common/dto/save-text.dto';
 import { SearchDto } from './common/dto/search.dto';
+import { AskQuestionDto } from './common/dto/ask-question.dto';
 import type { MulterFile } from './common/types/multer-file.type';
 
 @Controller()
@@ -49,5 +50,11 @@ export class AppController {
    @HttpCode(200)
    searchChunks(@Body() payload: SearchDto) {
       return this.appService.searchContent(payload);
+   }
+
+   @Post('ask')
+   @HttpCode(200)
+   askQuestion(@Body() payload: AskQuestionDto) {
+      return this.appService.askQuestion(payload);
    }
 }

@@ -3,11 +3,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SaveTextDto } from './common/dto/save-text.dto';
 import { SearchDto } from './common/dto/search.dto';
+import { AskQuestionDto } from './common/dto/ask-question.dto';
 import { Chunk } from './database/entities/chunk.entity';
 import { OriginalText } from './database/entities/original-text.entity';
 import { ChunkingService } from './services/chunking/chunking.service';
 import { EmbeddingService } from './services/embedding/embedding.service';
 import { RetrievalService } from './services/retrieval/retrieval.service';
+import { AiService } from './services/ai/ai.service';
 
 @Injectable()
 export class AppService {
@@ -19,6 +21,7 @@ export class AppService {
       private readonly chunkingService: ChunkingService,
       private readonly embeddingService: EmbeddingService,
       private readonly retrievalService: RetrievalService,
+      private readonly aiService: AiService,
    ) {}
 
    async saveText(
@@ -92,6 +95,69 @@ export class AppService {
          console.error('Error searching chunks:', error);
          throw new UnprocessableEntityException(
             'An error occurred while searching. Please try again.',
+         );
+      }
+   }
+
+   async askQuestion(payload: AskQuestionDto) {
+      try {
+         const relevantChunks =
+            await this.retrievalService.retrieveRelevantChunks(
+               payload.question,
+               payload.contextLimit,
+            );
+
+         const contextText = relevantChunks
+            .map((chunk, index) => `[Source ${index + 1}] ${chunk.content}`)
+            .join('\n\n');
+
+         const augmentedPrompt = `Context information from the knowledge base:
+
+${contextText}
+
+Question: ${payload.question}
+
+Please answer the question based on the context provided above.`;
+
+         const systemPrompt =
+            payload.systemPrompt ||
+            'You are a helpful assistant that answers questions based on provided context. Only use the information provided in the context to answer. If the context does not contain enough information to answer the question, say so.';
+
+         const gemini = this.aiService.getGemini();
+         const result = await gemini.models.generateContent({
+            model: 'gemini-2.5-flash-lite',
+            contents: [
+               {
+                  role: 'user',
+                  parts: [{ text: augmentedPrompt }],
+               },
+            ],
+            config: {
+               systemInstruction: {
+                  parts: [{ text: systemPrompt }],
+               },
+            },
+         });
+
+         const responseText =
+            result.candidates?.[0]?.content?.parts?.[0]?.text ||
+            'No response generated';
+
+         return {
+            question: payload.question,
+            answer: responseText,
+            contextChunks: relevantChunks.length,
+            sources: relevantChunks.map((chunk) => ({
+               id: chunk.id,
+               score: chunk.score,
+               sourceType: chunk.sourceType,
+               sourceId: chunk.sourceId,
+            })),
+         };
+      } catch (error) {
+         console.error('Error asking question:', error);
+         throw new UnprocessableEntityException(
+            'An error occurred while generating an answer. Please try again.',
          );
       }
    }
