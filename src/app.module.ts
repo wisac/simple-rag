@@ -4,8 +4,14 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import appConfig from './config';
 import { DatabaseModule } from './database/database.module';
-import { RagModule } from './services/rag.module';
-import { AiModule } from './services/ai/ai.module';
+import { AiService } from './services/ai/ai.service';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { OriginalText } from './database/entities/original-text.entity';
+import { OriginalFile } from './database/entities/original-file.entity';
+import { Chunk } from './database/entities/chunk.entity';
+import { ChunkingService } from './services/chunking/chunking.service';
+import { EmbeddingService } from './services/embedding/embedding.service';
+import { RetrievalService } from './services/retrieval/retrieval.service';
 
 @Module({
    imports: [
@@ -15,10 +21,15 @@ import { AiModule } from './services/ai/ai.module';
          envFilePath: ['.env.local', '.env'],
       }),
       DatabaseModule,
-      AiModule,
-      RagModule,
+      TypeOrmModule.forFeature([OriginalText, OriginalFile, Chunk]),
    ],
    controllers: [AppController],
-   providers: [AppService],
+   providers: [
+      AppService,
+      AiService,
+      ChunkingService,
+      EmbeddingService,
+      RetrievalService,
+   ],
 })
 export class AppModule {}

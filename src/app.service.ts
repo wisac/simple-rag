@@ -1,9 +1,98 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnprocessableEntityException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import { SaveTextDto } from './common/dto/save-text.dto';
+import { SearchDto } from './common/dto/search.dto';
+import { Chunk } from './database/entities/chunk.entity';
+import { OriginalText } from './database/entities/original-text.entity';
+import { ChunkingService } from './services/chunking/chunking.service';
+import { EmbeddingService } from './services/embedding/embedding.service';
+import { RetrievalService } from './services/retrieval/retrieval.service';
 
 @Injectable()
 export class AppService {
-   saveText(payload: SaveTextDto): { message: string } {
-      throw new Error('Method not implemented.');
+   constructor(
+      @InjectRepository(OriginalText)
+      private readonly originalTextRepository: Repository<OriginalText>,
+      @InjectRepository(Chunk)
+      private readonly chunkRepository: Repository<Chunk>,
+      private readonly chunkingService: ChunkingService,
+      private readonly embeddingService: EmbeddingService,
+      private readonly retrievalService: RetrievalService,
+   ) {}
+
+   async saveText(
+      payload: SaveTextDto,
+   ): Promise<{ message: string; textId: number; chunksSaved: number }> {
+      const textContent = payload.text.trim();
+
+      try {
+         const chunks = this.chunkingService.chunkText(textContent);
+
+         if (chunks.length === 0) {
+            throw new UnprocessableEntityException(
+               'No valid chunks could be created from the provided text.',
+            );
+         }
+
+         const embeddings = await this.embeddingService.embedText(chunks);
+
+         const { savedChunks, textId } =
+            await this.chunkRepository.manager.transaction(async (manager) => {
+               // Save the original text
+               const originalText = await manager.save(
+                  this.originalTextRepository.create({ content: textContent }),
+               );
+
+               // Save the chunks with their embeddings, linking them to the saved text
+               const savedChunks = await manager.save(
+                  this.chunkRepository.create(
+                     embeddings.map(({ chunk, vector }) => ({
+                        content: chunk,
+                        embedding: vector,
+                        sourceType: 'text',
+                        sourceId: originalText.id,
+                     })),
+                  ),
+               );
+               return { savedChunks, textId: originalText.id };
+            });
+
+         return {
+            message: 'Text, chunks, and embeddings saved successfully.',
+            chunksSaved: savedChunks.length,
+            textId: textId,
+         };
+      } catch (error) {
+         console.error('Error saving text and chunks:', error);
+         throw new UnprocessableEntityException(
+            'An error occurred while processing the text. Please try again.',
+         );
+      }
+   }
+
+   async searchContent(payload: SearchDto) {
+      try {
+         const relevantChunks =
+            await this.retrievalService.retrieveRelevantChunks(
+               payload.text,
+               payload.limit,
+            );
+         return {
+            chunks: relevantChunks.map((chunk) => ({
+               id: chunk.id,
+               content: chunk.content,
+               score: chunk.score,
+               sourceType: chunk.sourceType,
+               sourceId: chunk.sourceId,
+               sourceReference: chunk.sourceReference,
+            })),
+         };
+      } catch (error) {
+         console.error('Error searching chunks:', error);
+         throw new UnprocessableEntityException(
+            'An error occurred while searching. Please try again.',
+         );
+      }
    }
 }

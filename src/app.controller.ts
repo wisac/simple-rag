@@ -11,6 +11,7 @@ import { AppService } from './app.service';
 import { MimeType } from './common/enums/mime-type.enum';
 import { FileUploadInterceptor } from './common/interceptors/file-upload.interceptor';
 import { SaveTextDto } from './common/dto/save-text.dto';
+import { SearchDto } from './common/dto/search.dto';
 import type { MulterFile } from './common/types/multer-file.type';
 
 @Controller()
@@ -28,7 +29,7 @@ export class AppController {
       return this.appService.saveText(payload);
    }
 
-   @Post('upload')
+   @Post('save-file')
    @HttpCode(200)
    @UseInterceptors(
       FileUploadInterceptor(
@@ -42,5 +43,11 @@ export class AppController {
          mimeType: file.mimetype,
          size: file.size,
       };
+   }
+
+   @Post('search')
+   @HttpCode(200)
+   searchChunks(@Body() payload: SearchDto) {
+      return this.appService.searchContent(payload);
    }
 }

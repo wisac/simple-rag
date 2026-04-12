@@ -3,3 +3,6 @@ export type MulterFile = {
    mimetype: string;
    size: number;
 };
+
+
+export type SourceType = 'text' | 'file';
