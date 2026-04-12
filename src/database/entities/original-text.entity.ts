@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
 export class OriginalText {
@@ -8,9 +8,9 @@ export class OriginalText {
    @Column('text')
    content: string;
 
-   @Column('jsonb', { nullable: true })
+   @CreateDateColumn()
    createdAt: Date;
 
-   @Column('jsonb', { nullable: true })
+   @CreateDateColumn()
    updatedAt: Date;
 }

@@ -44,8 +44,9 @@ export class RetrievalService {
       const [queryEmbedding] = await this.embeddingService.embedText([
          normalizedQuery,
       ]);
-      const relevantChunks = await this.similaritySearch(
+      const relevantChunks = await this.hybridSearch(
          queryEmbedding.vector,
+         normalizedQuery,
          limit,
       );
 
@@ -65,6 +66,17 @@ export class RetrievalService {
    }
 
    private async similaritySearch(
+      embedding: number[],
+      limit: number,
+   ): Promise<RetrievedChunk[]> {
+      return this.cosineSimilaritySearch(embedding, limit);
+   }
+
+   /**
+    * Cosine similarity search using the <=> operator (default).
+    * Measures the angle between vectors, effective for semantic similarity in embeddings.
+    */
+   private async cosineSimilaritySearch(
       embedding: number[],
       limit: number,
    ): Promise<RetrievedChunk[]> {
@@ -88,6 +100,153 @@ export class RetrievalService {
          [vectorLiteral, limit],
       );
 
+      return this.mapRowsToChunks(rows);
+   }
+
+   /**
+    * Euclidean distance search.
+    * Measures straight-line distance between vectors, useful for magnitude-sensitive comparisons.
+    */
+   private async euclideanSearch(
+      embedding: number[],
+      limit: number,
+   ): Promise<RetrievedChunk[]> {
+      const vectorLiteral = `[${embedding.join(',')}]`;
+
+      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+         `
+         SELECT
+            c.id,
+            c.content,
+            c."sourceId",
+            c."sourceType",
+            c."createdAt",
+            c."updatedAt",
+            (1 / (1 + (c.embedding <-> $1::vector))) AS score
+         FROM chunk c
+         WHERE c.embedding IS NOT NULL
+         ORDER BY c.embedding <-> $1::vector
+         LIMIT $2
+         `,
+         [vectorLiteral, limit],
+      );
+
+      return this.mapRowsToChunks(rows);
+   }
+
+   /**
+    * Filtered similarity search by source type.
+    * Restricts results to chunks from a specific source (e.g., 'file', 'text', 'url').
+    */
+   private async filteredSimilaritySearch(
+      embedding: number[],
+      limit: number,
+      sourceType: SourceType,
+   ): Promise<RetrievedChunk[]> {
+      const vectorLiteral = `[${embedding.join(',')}]`;
+
+      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+         `
+         SELECT
+            c.id,
+            c.content,
+            c."sourceId",
+            c."sourceType",
+            c."createdAt",
+            c."updatedAt",
+            (1 - (c.embedding <=> $1::vector)) AS score
+         FROM chunk c
+         WHERE c.embedding IS NOT NULL AND c."sourceType" = $3
+         ORDER BY c.embedding <=> $1::vector
+         LIMIT $2
+         `,
+         [vectorLiteral, limit, sourceType],
+      );
+
+      return this.mapRowsToChunks(rows);
+   }
+
+   /**
+    * Similarity search with a minimum score threshold.
+    * Returns only chunks that exceed the specified similarity score.
+    */
+   private async scoreThresholdSearch(
+      embedding: number[],
+      limit: number,
+      minScore: number = 0.5,
+   ): Promise<RetrievedChunk[]> {
+      if (minScore < 0 || minScore > 1) {
+         throw new BadRequestException('minScore must be between 0 and 1');
+      }
+
+      const vectorLiteral = `[${embedding.join(',')}]`;
+
+      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+         `
+         SELECT
+            c.id,
+            c.content,
+            c."sourceId",
+            c."sourceType",
+            c."createdAt",
+            c."updatedAt",
+            (1 - (c.embedding <=> $1::vector)) AS score
+         FROM chunk c
+         WHERE c.embedding IS NOT NULL AND (1 - (c.embedding <=> $1::vector)) >= $3
+         ORDER BY c.embedding <=> $1::vector
+         LIMIT $2
+         `,
+         [vectorLiteral, limit, minScore],
+      );
+
+      return this.mapRowsToChunks(rows);
+   }
+
+   /**
+    * Hybrid search combining vector similarity with exact text matching.
+    * Prioritizes chunks that are both semantically similar and contain query terms.
+    */
+   private async hybridSearch(
+      embedding: number[],
+      queryText: string,
+      limit: number,
+      vectorWeight: number = 0.7,
+   ): Promise<RetrievedChunk[]> {
+      const vectorLiteral = `[${embedding.join(',')}]`;
+      const textWeight = 1 - vectorWeight;
+
+      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+         `
+         SELECT
+            c.id,
+            c.content,
+            c."sourceId",
+            c."sourceType",
+            c."createdAt",
+            c."updatedAt",
+            (
+               $3 * (1 - (c.embedding <=> $1::vector)) +
+               $4 * CASE 
+                  WHEN c.content ILIKE $2 THEN 1.0
+                  WHEN c.content ILIKE '%' || $2 || '%' THEN 0.5
+                  ELSE 0
+               END
+            ) AS score
+         FROM chunk c
+         WHERE c.embedding IS NOT NULL
+         ORDER BY score DESC
+         LIMIT $5
+         `,
+         [vectorLiteral, queryText, vectorWeight, textWeight, limit],
+      );
+
+      return this.mapRowsToChunks(rows);
+   }
+
+   /**
+    * Maps database rows to RetrievedChunk objects with similarity scores.
+    */
+   private mapRowsToChunks(rows: SimilarityResultRow[]): RetrievedChunk[] {
       return rows.map((row) => {
          const chunk = this.chunkRepository.create({
             id: row.id,
@@ -103,6 +262,5 @@ export class RetrievalService {
             sourceReference: null,
          });
       });
-
    }
 }

@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, CreateDateColumn, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 @Entity()
 export class OriginalFile {
@@ -17,7 +17,9 @@ export class OriginalFile {
    @Column()
    size: number;
 
+   @CreateDateColumn()
    createdAt: Date;
 
+   @CreateDateColumn()
    updatedAt: Date;
 }

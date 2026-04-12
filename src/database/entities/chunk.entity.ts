@@ -19,16 +19,17 @@ export class Chunk {
    @Column('text')
    content: string;
 
+   @Index('embedding_idx', { synchronize: false }) // This is to trick typeorm into not trying to create the index itself or drop it when generating new migrations, since we will create it manually in the migration
    @Column('vector', { length: 1536, nullable: true })
    embedding: number[];
 
-   @Column("varchar")
+   @Column('varchar', { default: "text"})
    sourceType: SourceType;
 
    @Column({ nullable: true })
    sourceId: number;
 
-   sourceReference: OriginalFile | OriginalText | null // virtual field
+   sourceReference: OriginalFile | OriginalText | null; // virtual field
 
    @CreateDateColumn()
    createdAt: Date;
@@ -36,23 +37,21 @@ export class Chunk {
    @CreateDateColumn()
    updatedAt: Date;
 
-
-  async loadSourceReference(manager: EntityManager) {
-      if (this.sourceType === "text") {
+   async loadSourceReference(manager: EntityManager) {
+      if (this.sourceType === 'text') {
          this.sourceReference = await manager.findOne(OriginalText, {
             where: {
-               id: Equal(this.sourceId)
-            }
-         })
+               id: Equal(this.sourceId),
+            },
+         });
       }
-     
-     if (this.sourceType === 'file') {
-        this.sourceReference = await manager.findOne(OriginalFile, {
-           where: {
-              id: Equal(this.sourceId),
-           },
-        });
-     }
-     
+
+      if (this.sourceType === 'file') {
+         this.sourceReference = await manager.findOne(OriginalFile, {
+            where: {
+               id: Equal(this.sourceId),
+            },
+         });
+      }
    }
 }
