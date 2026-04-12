@@ -23,12 +23,19 @@ export class RetrievalService {
       @InjectRepository(Chunk)
       private readonly chunkRepository: Repository<Chunk>,
       private readonly embeddingService: EmbeddingService,
-   ) {}
+   ) { }
 
-   async retrieveRelevantChunks(
+   async retrieveRelevantChunks(params: {
       query: string,
-      limit = 5,
-   ): Promise<RetrievedChunk[]> {
+      limit?: number,
+      searchMethod?: 'cosine' | 'euclidean' | 'filtered' | 'threshold' | 'hybrid',
+      sourceFilter?: SourceType,
+      threshold?: number,
+  } ): Promise<RetrievedChunk[]>
+   {
+      
+      const { query, limit = 5, searchMethod = 'cosine', sourceFilter, threshold } = params;
+
       const normalizedQuery = query?.trim();
 
       if (!normalizedQuery) {
@@ -44,11 +51,48 @@ export class RetrievalService {
       const [queryEmbedding] = await this.embeddingService.embedText([
          normalizedQuery,
       ]);
-      const relevantChunks = await this.euclideanSearch(
-         queryEmbedding.vector,
-         // normalizedQuery,
-         limit,
-      );
+
+
+      let relevantChunks: RetrievedChunk[] = [];
+
+      switch (searchMethod) {
+         case 'cosine':
+            relevantChunks = await this.cosineSimilaritySearch(
+               queryEmbedding.vector,
+               limit
+            );
+            break;
+         case 'euclidean':
+            relevantChunks = await this.euclideanSearch(
+               queryEmbedding.vector,
+               limit
+            );
+            break;
+         case 'filtered':
+            relevantChunks = await this.filteredSimilaritySearch(
+               queryEmbedding.vector,
+               limit,
+               sourceFilter ?? 'text'
+            );
+            break;
+         case 'threshold':
+            relevantChunks = await this.scoreThresholdSearch(
+               queryEmbedding.vector,
+               limit,
+               threshold ?? 0.5
+            );
+            break;
+         case 'hybrid':
+            relevantChunks = await this.hybridSearch(
+               queryEmbedding.vector,
+               normalizedQuery,
+               limit
+
+            );
+            break;
+         default:
+            throw new BadRequestException('Invalid search method');
+      }
 
       await Promise.all(
          relevantChunks.map(async (chunk) => {

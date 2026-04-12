@@ -1,15 +1,15 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { AskQuestionDto } from './common/dto/ask-question.dto';
 import { SaveTextDto } from './common/dto/save-text.dto';
 import { SearchDto } from './common/dto/search.dto';
-import { AskQuestionDto } from './common/dto/ask-question.dto';
 import { Chunk } from './database/entities/chunk.entity';
 import { OriginalText } from './database/entities/original-text.entity';
+import { AiService } from './services/ai/ai.service';
 import { ChunkingService } from './services/chunking/chunking.service';
 import { EmbeddingService } from './services/embedding/embedding.service';
 import { RetrievalService } from './services/retrieval/retrieval.service';
-import { AiService } from './services/ai/ai.service';
 
 @Injectable()
 export class AppService {
@@ -77,10 +77,10 @@ export class AppService {
    async searchContent(payload: SearchDto) {
       try {
          const relevantChunks =
-            await this.retrievalService.retrieveRelevantChunks(
-               payload.text,
-               payload.limit,
-            );
+            await this.retrievalService.retrieveRelevantChunks({
+               query: payload.text,
+               limit: payload.limit,
+            });
          return {
             chunks: relevantChunks.map((chunk) => ({
                id: chunk.id,
@@ -102,22 +102,16 @@ export class AppService {
    async askQuestion(payload: AskQuestionDto) {
       try {
          const relevantChunks =
-            await this.retrievalService.retrieveRelevantChunks(
-               payload.question,
-               payload.contextLimit,
-            );
+            await this.retrievalService.retrieveRelevantChunks({
+               query: payload.question,
+               limit: payload.contextLimit,
+            });
 
          const contextText = relevantChunks
             .map((chunk, index) => `[Source ${index + 1}] ${chunk.content}`)
             .join('\n\n');
 
-         const augmentedPrompt = `Context information from the knowledge base:
-
-${contextText}
-
-Question: ${payload.question}
-
-Please answer the question based on the context provided above.`;
+         const augmentedPrompt = `Context information from the knowledge base:${contextText}. Question: ${payload.question}. Please answer the question based on the context provided above.`;
 
          const systemPrompt =
             payload.systemPrompt ||
