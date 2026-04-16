@@ -4,11 +4,18 @@ import { Repository } from 'typeorm';
 import { AskQuestionDto } from './common/dto/ask-question.dto';
 import { SaveTextDto } from './common/dto/save-text.dto';
 import { SearchDto } from './common/dto/search.dto';
+import type { MulterFile } from './common/types/multer-file.type';
 import { Chunk } from './database/entities/chunk.entity';
+import { OriginalFile } from './database/entities/original-file.entity';
 import { OriginalText } from './database/entities/original-text.entity';
 import { AiService } from './services/ai/ai.service';
 import { ChunkingService } from './services/chunking/chunking.service';
 import { EmbeddingService } from './services/embedding/embedding.service';
+import { FileSplitterService } from './services/file-loading/file-loader.service';
+import {
+   FileStorageService,
+   type FileStorageGroup,
+} from './services/file-storage/file-storage.service';
 import { RetrievalService } from './services/retrieval/retrieval.service';
 
 @Injectable()
@@ -20,11 +27,80 @@ export class AppService {
       private readonly chunkRepository: Repository<Chunk>,
       private readonly chunkingService: ChunkingService,
       private readonly embeddingService: EmbeddingService,
+      private readonly fileSplitterService: FileSplitterService,
+      private readonly fileStorageService: FileStorageService,
       private readonly retrievalService: RetrievalService,
       private readonly aiService: AiService,
+      @InjectRepository(OriginalFile)
+      private readonly originalFileRepository: Repository<OriginalFile>,
    ) {}
 
-   async saveText(
+   async getStoredFile(group: FileStorageGroup, filename: string) {
+      return this.fileStorageService.getFile(group, filename);
+   }
+
+   async addFileKnowledge(file: MulterFile) {
+      try {
+         const storedFile = await this.fileStorageService.saveFile(file);
+         const splitResult = await this.fileSplitterService.splitFile(file);
+
+         const fileChunks = splitResult.chunks.map((chunk) => ({
+            content: chunk.buffer.toString('utf-8'),
+            mimeType: chunk.mimeType,
+         }));
+
+         // embed the file chunks
+
+         const embeddings = await this.embeddingService.embedText(
+            fileChunks.map((chunk) => chunk.content),
+            'QUESTION_ANSWERING',
+         );
+
+         // Save the chunks with their embeddings, linking them to the saved file
+         const { savedChunks, fileId } =
+            await this.chunkRepository.manager.transaction(async (manager) => {
+               const originalFile = await manager.save(
+                  this.originalFileRepository.create({
+                     filename: storedFile.filename,
+                     mimeType: file.mimetype,
+                     type: storedFile.domainType,
+                     size: file.size,
+                  }),
+               );
+
+               const savedChunks = await manager.save(
+                  this.chunkRepository.create(
+                     embeddings.map(({ chunk, vector }, index) => ({
+                        content: chunk,
+                        embedding: vector,
+                        sourceType: 'file',
+                        sourceId: originalFile.id, // We can extend this later to link to an OriginalFile entity if we want to keep track of the original file separately
+                     })),
+                  ),
+               );
+
+               return { savedChunks, fileId: originalFile.id };
+            });
+
+         return {
+            message: 'File, chunks, and embeddings saved successfully.',
+            chunksSaved: savedChunks.length,
+            fileId: fileId,
+            storage: {
+               group: storedFile.group,
+               filename: storedFile.filename,
+               relativePath: storedFile.relativePath,
+            },
+         };
+      } catch (error) {
+         console.error('Error splitting file knowledge:', error);
+         throw new UnprocessableEntityException(
+            'An error occurred while splitting the file. Please try again.',
+         );
+      }
+   }
+
+   async addTextKnowledge(
       payload: SaveTextDto,
    ): Promise<{ message: string; textId: number; chunksSaved: number }> {
       const textContent = payload.text.trim();
@@ -38,7 +114,10 @@ export class AppService {
             );
          }
 
-         const embeddings = await this.embeddingService.embedText(chunks);
+         const embeddings = await this.embeddingService.embedText(
+            chunks,
+            'QUESTION_ANSWERING',
+         );
 
          const { savedChunks, textId } =
             await this.chunkRepository.manager.transaction(async (manager) => {

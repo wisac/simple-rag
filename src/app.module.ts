@@ -11,6 +11,8 @@ import { OriginalFile } from './database/entities/original-file.entity';
 import { Chunk } from './database/entities/chunk.entity';
 import { ChunkingService } from './services/chunking/chunking.service';
 import { EmbeddingService } from './services/embedding/embedding.service';
+import { FileSplitterService } from './services/file-loading/file-loader.service';
+import { FileStorageService } from './services/file-storage/file-storage.service';
 import { RetrievalService } from './services/retrieval/retrieval.service';
 
 @Module({
@@ -29,6 +31,8 @@ import { RetrievalService } from './services/retrieval/retrieval.service';
       AiService,
       ChunkingService,
       EmbeddingService,
+      FileSplitterService,
+      FileStorageService,
       RetrievalService,
    ],
 })

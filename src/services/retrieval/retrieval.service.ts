@@ -23,18 +23,27 @@ export class RetrievalService {
       @InjectRepository(Chunk)
       private readonly chunkRepository: Repository<Chunk>,
       private readonly embeddingService: EmbeddingService,
-   ) { }
+   ) {}
 
    async retrieveRelevantChunks(params: {
-      query: string,
-      limit?: number,
-      searchMethod?: 'cosine' | 'euclidean' | 'filtered' | 'threshold' | 'hybrid',
-      sourceFilter?: SourceType,
-      threshold?: number,
-  } ): Promise<RetrievedChunk[]>
-   {
-      
-      const { query, limit = 5, searchMethod = 'cosine', sourceFilter, threshold } = params;
+      query: string;
+      limit?: number;
+      searchMethod?:
+         | 'cosine'
+         | 'euclidean'
+         | 'filtered'
+         | 'threshold'
+         | 'hybrid';
+      sourceFilter?: SourceType;
+      threshold?: number;
+   }): Promise<RetrievedChunk[]> {
+      const {
+         query,
+         limit = 5,
+         searchMethod = 'cosine',
+         sourceFilter,
+         threshold,
+      } = params;
 
       const normalizedQuery = query?.trim();
 
@@ -48,10 +57,10 @@ export class RetrievalService {
          );
       }
 
-      const [queryEmbedding] = await this.embeddingService.embedText([
-         normalizedQuery,
-      ]);
-
+      const [queryEmbedding] = await this.embeddingService.embedText(
+         [normalizedQuery],
+         'RETRIEVAL_DOCUMENT',
+      );
 
       let relevantChunks: RetrievedChunk[] = [];
 
@@ -59,35 +68,34 @@ export class RetrievalService {
          case 'cosine':
             relevantChunks = await this.cosineSimilaritySearch(
                queryEmbedding.vector,
-               limit
+               limit,
             );
             break;
          case 'euclidean':
             relevantChunks = await this.euclideanSearch(
                queryEmbedding.vector,
-               limit
+               limit,
             );
             break;
          case 'filtered':
             relevantChunks = await this.filteredSimilaritySearch(
                queryEmbedding.vector,
                limit,
-               sourceFilter ?? 'text'
+               sourceFilter ?? 'text',
             );
             break;
          case 'threshold':
             relevantChunks = await this.scoreThresholdSearch(
                queryEmbedding.vector,
                limit,
-               threshold ?? 0.5
+               threshold ?? 0.5,
             );
             break;
          case 'hybrid':
             relevantChunks = await this.hybridSearch(
                queryEmbedding.vector,
                normalizedQuery,
-               limit
-
+               limit,
             );
             break;
          default:

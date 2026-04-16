@@ -5,4 +5,9 @@ export enum MimeType {
    JSON = 'application/json',
    JPEG = 'image/jpeg',
    PNG = 'image/png',
+   MP3 = 'audio/mpeg',
+   WAV = 'audio/wav',
+   WAV_X = 'audio/x-wav',
+   MP4 = 'video/mp4',
+   MOV = 'video/quicktime',
 }

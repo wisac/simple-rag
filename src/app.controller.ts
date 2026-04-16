@@ -24,26 +24,29 @@ export class AppController {
       return 'OK';
    }
 
-   @Post('save-text')
+   @Post('add-text-knowledge')
    @HttpCode(200)
    addText(@Body() payload: SaveTextDto) {
-      return this.appService.saveText(payload);
+      return this.appService.addTextKnowledge(payload);
    }
 
-   @Post('save-file')
+   @Post('add-file-knowledge')
    @HttpCode(200)
    @UseInterceptors(
       FileUploadInterceptor(
-         [MimeType.PDF, MimeType.PLAIN_TEXT, MimeType.CSV, MimeType.JSON],
+         [
+            MimeType.PDF,
+            MimeType.MP3,
+            MimeType.WAV,
+            MimeType.WAV_X,
+            MimeType.MP4,
+            MimeType.MOV,
+         ],
          10 * 1024 * 1024,
       ),
    )
-   uploadFiles(@UploadedFile() file: MulterFile) {
-      return {
-         originalName: file.originalname,
-         mimeType: file.mimetype,
-         size: file.size,
-      };
+   addFileKnowledge(@UploadedFile() file: MulterFile) {
+      return this.appService.addFileKnowledge(file);
    }
 
    @Post('search')
