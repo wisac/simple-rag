@@ -104,7 +104,7 @@ export class FileSplitterService {
 		);
 	}
 
-	async splitPdfFile(file: MulterFile): Promise<SplitFileResult> {
+private	async splitPdfFile(file: MulterFile): Promise<SplitFileResult> {
 		this.assertHasBuffer(file);
 		this.assertPdfFormat(file);
 
@@ -144,7 +144,7 @@ export class FileSplitterService {
 		};
 	}
 
-	async splitAudioFile(file: MulterFile): Promise<SplitFileResult> {
+ private	async splitAudioFile(file: MulterFile): Promise<SplitFileResult> {
 		this.assertHasBuffer(file);
 		this.assertAudioFormat(file);
 
@@ -207,7 +207,7 @@ export class FileSplitterService {
 		});
 	}
 
-	async splitVideoFile(file: MulterFile): Promise<SplitFileResult> {
+	private	async splitVideoFile(file: MulterFile): Promise<SplitFileResult> {
 		this.assertHasBuffer(file);
 		this.assertVideoFormat(file);
 

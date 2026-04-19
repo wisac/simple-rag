@@ -8,11 +8,13 @@ import {
    EmbeddingTaskType,
 } from './embedding-task-type.type';
 import { AiService } from '../ai/ai.service';
+import { file } from 'zod';
 
 @Injectable()
 export class EmbeddingService {
    private static readonly TEXT_EMBEDDING_MODEL = 'gemini-embedding-001';
-   private static readonly MULTIMODAL_EMBEDDING_MODEL = 'gemini-embedding-2-preview';
+   private static readonly MULTIMODAL_EMBEDDING_MODEL =
+      'gemini-embedding-2-preview';
    private static readonly OUTPUT_DIMENSIONALITY = 1536;
 
    constructor(private readonly aiService: AiService) {}
@@ -29,8 +31,8 @@ export class EmbeddingService {
          model: EmbeddingService.TEXT_EMBEDDING_MODEL,
          contents: chunks,
          config: {
-                  outputDimensionality: EmbeddingService.OUTPUT_DIMENSIONALITY,
-                  taskType,
+            outputDimensionality: EmbeddingService.OUTPUT_DIMENSIONALITY,
+            taskType,
          },
       });
 
@@ -55,21 +57,24 @@ export class EmbeddingService {
 
          return {
             chunk: chunk,
-            vector: vector,
+            vector: this.normalizeVector(vector),
          };
       });
    }
 
+   
    async embedFile(
-      fileChunks: { content: string; mimeType: string }[],
+      fileChunks: { dataBase64: string; mimeType: string, chunkIndex: number }[],
       taskType: EmbeddingTaskType = DEFAULT_EMBEDDING_TASK_TYPE,
-   )
-   {
-      
+   ) {
+      if (!fileChunks || fileChunks.length === 0) {
+         throw new BadRequestException('File chunks to embed cannot be empty');
+      }
+
       const contents = fileChunks.map((chunk) => ({
          inlineData: {
             mimeType: chunk.mimeType,
-            data: Buffer.from(chunk.content, 'utf-8').toString('base64'),
+            data: chunk.dataBase64,
          },
       }));
 
@@ -77,11 +82,10 @@ export class EmbeddingService {
          model: EmbeddingService.MULTIMODAL_EMBEDDING_MODEL,
          contents: contents,
          config: {
-                  outputDimensionality: EmbeddingService.OUTPUT_DIMENSIONALITY,
-                  taskType,
+            outputDimensionality: EmbeddingService.OUTPUT_DIMENSIONALITY,
+            taskType,
          },
       });
-
 
       const vectors = response.embeddings?.map((e) => e.values);
 
@@ -98,16 +102,32 @@ export class EmbeddingService {
             vector.length !== EmbeddingService.OUTPUT_DIMENSIONALITY
          ) {
             throw new InternalServerErrorException(
-               `Invalid embedding vector for file chunk with mimeType: "${chunk.mimeType}". Expected dimensionality: ${EmbeddingService.OUTPUT_DIMENSIONALITY}, but got: ${vector?.length}`,
+               `Invalid embedding vector for file chunk at index ${index}. Expected dimensionality: ${EmbeddingService.OUTPUT_DIMENSIONALITY}, but got: ${vector?.length}`,
             );
          }
 
          return {
-            content: chunk.content,
-            mimeType: chunk.mimeType,
-            vector: vector,
+            fileChunkIndex: chunk.chunkIndex,
+            vector: this.normalizeVector(vector),
          };
       });
    }
 
+   private normalizeVector(vector: number[]): number[] {
+      let sumSquares = 0;
+
+      for (const value of vector) {
+         sumSquares += value * value;
+      }
+
+      const norm = Math.sqrt(sumSquares);
+
+      if (!Number.isFinite(norm) || norm === 0) {
+         throw new InternalServerErrorException(
+            'Embedding API returned a non-normalizable vector',
+         );
+      }
+
+      return vector.map((value) => value / norm);
+   }
 }

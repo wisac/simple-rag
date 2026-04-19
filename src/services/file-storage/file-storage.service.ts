@@ -139,6 +139,49 @@ export class FileStorageService {
       }
    }
 
+   async getFileByRelativePath(relativePath: string): Promise<RetrievedLocalFile> {
+      if (!relativePath?.trim()) {
+         throw new BadRequestException('relativePath is required');
+      }
+
+      const normalized = relativePath.replace(/\\+/g, '/').trim();
+      if (normalized.includes('..') || normalized.startsWith('/')) {
+         throw new BadRequestException('Invalid relativePath');
+      }
+
+      const parts = normalized.split('/').filter(Boolean);
+      if (parts.length < 2) {
+         throw new BadRequestException('Invalid relativePath');
+      }
+
+      const group = parts[0];
+      this.assertValidGroup(group);
+
+      const absolutePath = join(this.baseDirectory, ...parts);
+
+      try {
+         const [buffer, fileStats] = await Promise.all([
+            readFile(absolutePath),
+            stat(absolutePath),
+         ]);
+
+         const filename = parts[parts.length - 1];
+
+         return {
+            group,
+            domainType: this.groupToDomainType(group),
+            filename,
+            mimeType: this.inferMimeType(filename),
+            size: fileStats.size,
+            absolutePath,
+            relativePath: parts.join('/'),
+            buffer,
+         };
+      } catch {
+         throw new NotFoundException('File not found');
+      }
+   }
+
    private assertValidUpload(file: MulterFile): void {
       if (!file?.buffer || file.buffer.length === 0) {
          throw new BadRequestException('File is empty or missing buffer');

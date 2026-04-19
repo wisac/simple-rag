@@ -11,7 +11,8 @@ import { OriginalText } from './database/entities/original-text.entity';
 import { AiService } from './services/ai/ai.service';
 import { ChunkingService } from './services/chunking/chunking.service';
 import { EmbeddingService } from './services/embedding/embedding.service';
-import { FileSplitterService } from './services/file-loading/file-loader.service';
+import { FileSplitterService } from './services/file-loading/file-splitter.service';
+import { FileTranscriptionService } from './services/file-loading/file-transcription.service';
 import {
    FileStorageService,
    type FileStorageGroup,
@@ -31,6 +32,7 @@ export class AppService {
       private readonly fileStorageService: FileStorageService,
       private readonly retrievalService: RetrievalService,
       private readonly aiService: AiService,
+      private readonly fileTranscriptionService: FileTranscriptionService,
       @InjectRepository(OriginalFile)
       private readonly originalFileRepository: Repository<OriginalFile>,
    ) {}
@@ -39,20 +41,35 @@ export class AppService {
       return this.fileStorageService.getFile(group, filename);
    }
 
+   async getStoredFileByPath(relativePath: string) {
+      return this.fileStorageService.getFileByRelativePath(relativePath);
+   }
+
    async addFileKnowledge(file: MulterFile) {
       try {
          const storedFile = await this.fileStorageService.saveFile(file);
          const splitResult = await this.fileSplitterService.splitFile(file);
 
          const fileChunks = splitResult.chunks.map((chunk) => ({
-            content: chunk.buffer.toString('utf-8'),
+            buffer: chunk.buffer,
             mimeType: chunk.mimeType,
          }));
 
-         // embed the file chunks
+         const transcriptionResults = await Promise.all(
+            fileChunks.map((chunk) =>
+               this.fileTranscriptionService.transcribeFile({
+                  buffer: chunk.buffer,
+                  mimeType: chunk.mimeType,
+               }),
+            ),
+         );
 
-         const embeddings = await this.embeddingService.embedText(
-            fileChunks.map((chunk) => chunk.content),
+         const embeddings = await this.embeddingService.embedFile(
+            transcriptionResults.map((transcription, index) => ({
+               dataBase64: transcription.file.buffer.toString('base64'),
+               mimeType: transcription.file.mimetype,
+               chunkIndex: index,
+            })),
             'QUESTION_ANSWERING',
          );
 
@@ -70,8 +87,8 @@ export class AppService {
 
                const savedChunks = await manager.save(
                   this.chunkRepository.create(
-                     embeddings.map(({ chunk, vector }, index) => ({
-                        content: chunk,
+                     embeddings.map(({ vector, fileChunkIndex }) => ({
+                        content: transcriptionResults[fileChunkIndex].transcription,
                         embedding: vector,
                         sourceType: 'file',
                         sourceId: originalFile.id, // We can extend this later to link to an OriginalFile entity if we want to keep track of the original file separately
@@ -93,7 +110,7 @@ export class AppService {
             },
          };
       } catch (error) {
-         console.error('Error splitting file knowledge:', error);
+         console.error('Error saving file knowledge:', error);
          throw new UnprocessableEntityException(
             'An error occurred while splitting the file. Please try again.',
          );
@@ -160,6 +177,7 @@ export class AppService {
                query: payload.text,
                limit: payload.limit,
             });
+
          return {
             chunks: relevantChunks.map((chunk) => ({
                id: chunk.id,
