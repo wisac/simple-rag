@@ -19,6 +19,8 @@ export type RetrievedChunk = Chunk & { score: number };
 
 @Injectable()
 export class RetrievalService {
+   private static readonly IVFFLAT_PROBES = 100;
+
    constructor(
       @InjectRepository(Chunk)
       private readonly chunkRepository: Repository<Chunk>,
@@ -59,7 +61,7 @@ export class RetrievalService {
 
       const [queryEmbedding] = await this.embeddingService.embedText(
          [normalizedQuery],
-         'RETRIEVAL_DOCUMENT',
+         'QUESTION_ANSWERING',
       );
 
       let relevantChunks: RetrievedChunk[] = [];
@@ -134,7 +136,7 @@ export class RetrievalService {
    ): Promise<RetrievedChunk[]> {
       const vectorLiteral = `[${embedding.join(',')}]`;
 
-      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+      const rows = await this.runVectorQuery(
          `
          SELECT
             c.id,
@@ -165,7 +167,7 @@ export class RetrievalService {
    ): Promise<RetrievedChunk[]> {
       const vectorLiteral = `[${embedding.join(',')}]`;
 
-      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+      const rows = await this.runVectorQuery(
          `
          SELECT
             c.id,
@@ -197,7 +199,7 @@ export class RetrievalService {
    ): Promise<RetrievedChunk[]> {
       const vectorLiteral = `[${embedding.join(',')}]`;
 
-      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+      const rows = await this.runVectorQuery(
          `
          SELECT
             c.id,
@@ -233,7 +235,7 @@ export class RetrievalService {
 
       const vectorLiteral = `[${embedding.join(',')}]`;
 
-      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+      const rows = await this.runVectorQuery(
          `
          SELECT
             c.id,
@@ -267,7 +269,7 @@ export class RetrievalService {
       const vectorLiteral = `[${embedding.join(',')}]`;
       const textWeight = 1 - vectorWeight;
 
-      const rows = await this.chunkRepository.query<SimilarityResultRow[]>(
+      const rows = await this.runVectorQuery(
          `
          SELECT
             c.id,
@@ -314,5 +316,36 @@ export class RetrievalService {
             sourceReference: null,
          });
       });
+   }
+
+   private async runVectorQuery(
+      sql: string,
+      params: unknown[],
+   ): Promise<SimilarityResultRow[]> {
+      const queryRunner =
+         this.chunkRepository.manager.connection.createQueryRunner();
+      await queryRunner.connect();
+
+      try {
+         await queryRunner.startTransaction();
+         await queryRunner.query(
+            `SET LOCAL ivfflat.probes = ${RetrievalService.IVFFLAT_PROBES}`,
+         );
+
+         const rows = (await queryRunner.query(
+            sql,
+            params,
+         )) as SimilarityResultRow[];
+
+         await queryRunner.commitTransaction();
+         return rows;
+      } catch (error) {
+         if (queryRunner.isTransactionActive) {
+            await queryRunner.rollbackTransaction();
+         }
+         throw error;
+      } finally {
+         await queryRunner.release();
+      }
    }
 }

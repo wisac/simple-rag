@@ -64,13 +64,10 @@ export class AppService {
             ),
          );
 
-         const embeddings = await this.embeddingService.embedFile(
-            transcriptionResults.map((transcription, index) => ({
-               dataBase64: transcription.file.buffer.toString('base64'),
-               mimeType: transcription.file.mimetype,
-               chunkIndex: index,
-            })),
-            'QUESTION_ANSWERING',
+         // Keep all corpus vectors in the same embedding space as text chunks.
+         const embeddings = await this.embeddingService.embedText(
+            transcriptionResults.map((transcription) => transcription.transcription),
+            'RETRIEVAL_DOCUMENT',
          );
 
          // Save the chunks with their embeddings, linking them to the saved file
@@ -87,8 +84,8 @@ export class AppService {
 
                const savedChunks = await manager.save(
                   this.chunkRepository.create(
-                     embeddings.map(({ vector, fileChunkIndex }) => ({
-                        content: transcriptionResults[fileChunkIndex].transcription,
+                     embeddings.map(({ chunk, vector }) => ({
+                        content: chunk,
                         embedding: vector,
                         sourceType: 'file',
                         sourceId: originalFile.id, // We can extend this later to link to an OriginalFile entity if we want to keep track of the original file separately
@@ -133,7 +130,7 @@ export class AppService {
 
          const embeddings = await this.embeddingService.embedText(
             chunks,
-            'QUESTION_ANSWERING',
+            'RETRIEVAL_DOCUMENT',
          );
 
          const { savedChunks, textId } =
@@ -176,6 +173,7 @@ export class AppService {
             await this.retrievalService.retrieveRelevantChunks({
                query: payload.text,
                limit: payload.limit,
+               searchMethod: "cosine", // For now we will default to dot product for search, but we can extend the API later to allow different search methods
             });
 
          return {
@@ -224,6 +222,16 @@ export class AppService {
                },
             ],
             config: {
+               tools: [
+                  {
+                     googleSearch: {
+                       
+                     },
+                     codeExecution: {
+                        
+                     }
+                  },
+               ],
                systemInstruction: {
                   parts: [{ text: systemPrompt }],
                },
