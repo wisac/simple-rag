@@ -213,7 +213,7 @@ export class AppService {
             'You are a helpful assistant that answers questions based on provided context. Only use the information provided in the context to answer. If the context does not contain enough information to answer the question, say so.';
 
          const gemini = this.aiService.getGemini();
-         const result = await gemini.models.generateContent({
+         const result = await gemini.models.generateContentStream({
             model: 'gemini-2.5-flash-lite',
             contents: [
                {
@@ -227,9 +227,6 @@ export class AppService {
                      googleSearch: {
                        
                      },
-                     codeExecution: {
-                        
-                     }
                   },
                ],
                systemInstruction: {
@@ -238,21 +235,13 @@ export class AppService {
             },
          });
 
-         const responseText =
-            result.candidates?.[0]?.content?.parts?.[0]?.text ||
-            'No response generated';
-
-         return {
+         console.log({
             question: payload.question,
-            answer: responseText,
-            contextChunks: relevantChunks.length,
-            sources: relevantChunks.map((chunk) => ({
-               id: chunk.id,
-               score: chunk.score,
-               sourceType: chunk.sourceType,
-               sourceId: chunk.sourceId,
-            })),
-         };
+            augmentedPrompt
+         })
+
+         return result;
+         
       } catch (error) {
          console.error('Error asking question:', error);
          throw new UnprocessableEntityException(

@@ -4,15 +4,17 @@ import {
    Get,
    HttpCode,
    Post,
+   Res,
    UploadedFile,
    UseInterceptors,
 } from '@nestjs/common';
+import express from 'express';
 import { AppService } from './app.service';
-import { MimeType } from './common/enums/mime-type.enum';
-import { FileUploadInterceptor } from './common/interceptors/file-upload.interceptor';
+import { AskQuestionDto } from './common/dto/ask-question.dto';
 import { SaveTextDto } from './common/dto/save-text.dto';
 import { SearchDto } from './common/dto/search.dto';
-import { AskQuestionDto } from './common/dto/ask-question.dto';
+import { MimeType } from './common/enums/mime-type.enum';
+import { FileUploadInterceptor } from './common/interceptors/file-upload.interceptor';
 import type { MulterFile } from './common/types/multer-file.type';
 
 @Controller()
@@ -57,7 +59,35 @@ export class AppController {
 
    @Post('ask')
    @HttpCode(200)
-   askQuestion(@Body() payload: AskQuestionDto) {
-      return this.appService.askQuestion(payload);
+   async askQuestion(
+      @Body() payload: AskQuestionDto,
+      @Res() res: express.Response,
+   ) {
+      const stream = await this.appService.askQuestion(payload);
+      try {
+         res.setHeader('Content-Type', 'text/event-stream');
+         res.setHeader('Cache-Control', 'no-cache');
+         res.setHeader('Connection', 'keep-alive');
+         res.flushHeaders();
+
+         for await (const chunk of stream) {
+            if (!chunk.text) {
+               continue;
+            }
+
+            res.write(`data: ${JSON.stringify({ text: chunk.text })}\n\n`);
+         }
+
+         res.write('event: done\ndata: [DONE]\n\n');
+      } catch (error) {
+         const message =
+            error instanceof Error
+               ? error.message
+               : 'Failed to generate content';
+
+         res.write(`event: error\ndata: ${JSON.stringify({ message })}\n\n`);
+      } finally {
+         res.end();
+      }
    }
 }

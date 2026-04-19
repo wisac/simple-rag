@@ -1,98 +1,241 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Simple RAG API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+This project is a NestJS + PostgreSQL (pgvector) backend for a Question and
+Answer Retrieval-Augmented Generation workflow.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+It supports:
 
-## Description
+- Text knowledge ingestion (chunk + embed + store)
+- File knowledge ingestion (store original file, split, transcribe, embed, store)
+- Semantic search over stored chunks
+- Answer generation with retrieved context
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+## Tech stack
 
-## Project setup
+- NestJS 11
+- TypeORM
+- PostgreSQL + pgvector
+- Gemini APIs via `@google/genai`
+- ffmpeg/ffprobe (via static binaries) for media splitting
+- pdf-lib for PDF page splitting
 
-```bash
-$ npm install
-```
+## Project structure (high level)
 
-## Compile and run the project
+- `src/app.controller.ts`: HTTP endpoints
+- `src/app.service.ts`: application orchestration
+- `src/services/chunking`: text chunking
+- `src/services/embedding`: embedding generation + vector normalization
+- `src/services/retrieval`: vector search strategies
+- `src/services/file-loading/file-splitter.service.ts`: file splitting
+- `src/services/file-loading/file-transcription.service.ts`: media/PDF transcription
+- `src/services/file-storage/file-storage.service.ts`: local disk storage
+- `src/database`: entities + migrations
 
-```bash
-# development
-$ npm run start
+## Setup
 
-# watch mode
-$ npm run start:dev
-
-# production mode
-$ npm run start:prod
-```
-
-## Run tests
+### 1. Install dependencies
 
 ```bash
-# unit tests
-$ npm run test
-
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+npm install
 ```
 
-## Deployment
+### 2. Configure environment
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Create `.env` (or `.env.local`) with at least:
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+```env
+APP_NAME=Simple RAG
+NODE_ENV=development
+PORT=4000
+
+GEMINI_API_KEY=your_api_key
+
+DB_HOST=localhost
+DB_PORT=5435
+DB_USERNAME=isaac
+DB_PASSWORD=isaac
+DB_NAME=simple_rag
+DB_SYNCHRONIZE=false
+DB_LOGGING=false
+```
+
+### 3. Start PostgreSQL (pgvector)
 
 ```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+docker compose up -d
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Default compose service exposes Postgres on `localhost:5435`.
 
-## Resources
+### 4. Run migrations
 
-Check out a few resources that may come in handy when working with NestJS:
+```bash
+npm run migration:run
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+### 5. Start the API
 
-## Support
+```bash
+npm run start:dev
+```
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Health check:
 
-## Stay in touch
+```bash
+curl http://localhost:4000/
+```
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+## NPM scripts
 
-## License
+- `npm run start:dev`: run with watch
+- `npm run build`: build project
+- `npm run migration:run`: run DB migrations
+- `npm run migration:revert`: revert last migration
+- `npm run migration:create --name=Name`
+- `npm run migration:generate --name=Name`
+- `npm run test`, `npm run test:e2e`, `npm run test:cov`
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+## API endpoints
+
+### `GET /`
+
+Returns `OK`.
+
+### `POST /add-text-knowledge`
+
+Adds text knowledge, chunks it, embeds with `RETRIEVAL_DOCUMENT`, and stores
+chunks in DB.
+
+Request body:
+
+```json
+{
+  "text": "Your source text here"
+}
+```
+
+Constraints:
+
+- `text` required
+- max length `10000`
+
+### `POST /add-file-knowledge`
+
+Multipart upload with field name `file`.
+
+Supported MIME types:
+
+- `application/pdf`
+- `audio/mpeg`
+- `audio/wav`
+- `audio/x-wav`
+- `video/mp4`
+- `video/quicktime`
+
+Max upload size: `10 MB`.
+
+Pipeline:
+
+1. Save original file to local storage (`storage/` grouped by file type)
+2. Split file into chunks by type constraints
+3. Transcribe each split chunk
+4. Embed transcriptions as text with `RETRIEVAL_DOCUMENT`
+5. Save chunk content + embedding in DB with `sourceType: file`
+
+### `POST /search`
+
+Semantic search on stored chunks.
+
+Request body:
+
+```json
+{
+  "text": "query text",
+  "limit": 5
+}
+```
+
+Notes:
+
+- Current app flow uses `searchMethod: "cosine"`
+- Query embeddings use `QUESTION_ANSWERING`
+
+### `POST /ask`
+
+Retrieves relevant chunks and sends context + question to Gemini for final
+answer generation.
+
+Request body:
+
+```json
+{
+  "question": "When was Rosaanova founded?",
+  "contextLimit": 5,
+  "systemPrompt": "optional custom system instruction"
+}
+```
+
+## File splitting constraints
+
+Implemented in `file-splitter.service.ts`.
+
+### PDF
+
+- Split by page
+- One page per chunk
+
+### Audio
+
+- Supported: MP3, WAV
+- Chunk duration: max `80s` per chunk
+
+### Video
+
+- Supported container: MP4, MOV
+- Supported codecs: H264, H265 (HEVC), AV1, VP9
+- Chunk duration: max `120s` per chunk
+- Audio track not used during split output (`-an`)
+- Frame sampling metadata:
+  - duration <= 32s: 1 fps
+  - duration > 32s: uniform sampling up to 32 frames
+
+## Embeddings and retrieval notes
+
+- Embedding dimensionality is set to `1536`
+- Vectors are L2-normalized before persistence/use
+- Keep query and corpus vectors in compatible space:
+  - corpus: `RETRIEVAL_DOCUMENT`
+  - query: `QUESTION_ANSWERING`
+- Retrieval uses pgvector cosine distance (`<=>`) and maps score as
+  `1 - distance`
+- For ivfflat, probes are raised during search to improve recall on small data
+
+## Local file storage
+
+Original uploaded files are stored under:
+
+- `storage/images`
+- `storage/docs`
+- `storage/videos`
+- `storage/audios`
+
+The service supports retrieval by:
+
+- group + filename
+- relative path
+
+## Troubleshooting
+
+### Search returns irrelevant chunks
+
+- Ensure data was ingested after the latest embedding strategy updates.
+- If embeddings were generated with older logic/model-space combinations,
+  re-ingest the dataset.
+- With very small corpora, ivfflat index settings can affect recall.
+
+### File ingestion errors
+
+- Confirm file MIME type is supported
+- Confirm file is within 10 MB limit
+- Ensure `GEMINI_API_KEY` is valid
+
